@@ -30,18 +30,29 @@ jobs:
           rm -rf android
           flutter create . --platforms=android
 
-      - name: Install Android Build-Tools 36.0.0
-        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0" "platforms;android-36"
+      - name: Install Android SDK 36, Build-Tools 36 & NDK 27
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0" "platforms;android-36" "ndk;27.0.12077973"
 
-      - name: Configure Android SDK 36, Build-Tools 36 & Permissions
+      - name: Configure Kotlin 2.1.10, SDK 36, NDK 27 & Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' "$MANIFEST"
           fi
 
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36\n    buildToolsVersion = "36.0.0"/g' android/app/build.gradle.kts
+          # ارتقای Kotlin Gradle Plugin به 2.1.10 برای سازگاری با پکیج adivery 4.10.0
+          if [ -f "android/settings.gradle.kts" ]; then
+            sed -i 's/id("org.jetbrains.kotlin.android") version "[^"]*"/id("org.jetbrains.kotlin.android") version "2.1.10"/g' android/settings.gradle.kts
+          fi
+          if [ -f "android/settings.gradle" ]; then
+            sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.10"/g' android/settings.gradle
+          fi
 
+          # تنظیم compileSdk = 36، buildToolsVersion = 36.0.0 و ndkVersion = 27.0.12077973
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36\n    buildToolsVersion = "36.0.0"/g' android/app/build.gradle.kts
+          sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.0.12077973"/g' android/app/build.gradle.kts
+
+          # اعمال SDK 36 و Build-Tools 36 روی تمام پلاگین‌ها (از جمله adivery)
           cat << 'EOF' >> android/build.gradle.kts
 
           subprojects {
