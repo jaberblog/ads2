@@ -22,22 +22,45 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
+          flutter-version: '3.29.2'
           channel: 'stable'
-          cache: true
 
-      - name: Ensure Android project files exist
+      - name: Recreate clean Android project
         run: |
-          if [ ! -f "android/settings.gradle" ] && [ ! -f "android/settings.gradle.kts" ]; then
-            flutter create . --platforms=android
-          fi
+          rm -rf android
+          flutter create . --platforms=android
 
-      - name: Configure Android Permissions & MinSdk
+      - name: Configure Android SDK 36, Build-Tools 36 & Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ] && ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
+          if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' "$MANIFEST"
           fi
+
+          # تنظیم compileSdk = 36 و buildToolsVersion = "36.0.0"
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36\n    buildToolsVersion = "36.0.0"/g' android/app/build.gradle.kts
+
+          # اجبار تمام پلاگین‌ها (از جمله adivery) به استفاده از buildToolsVersion 36.0.0 و compileSdk 36
+          cat << 'EOF' >> android/build.gradle.kts
+
+          subprojects {
+              afterEvaluate {
+                  extensions.findByName("android")?.let { ext ->
+                      try {
+                          val setCompileSdk = ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType)
+                          setCompileSdk.invoke(ext, 36)
+                      } catch (_: Exception) {}
+                      try {
+                          val setBuildTools = ext.javaClass.getMethod("setBuildToolsVersion", String::class.java)
+                          setBuildTools.invoke(ext, "36.0.0")
+                      } catch (_: Exception) {}
+                  }
+              }
+          }
+          EOF
+
+      - name: Install Android Build-Tools 36.0.0
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "build-tools;36.0.0" "platforms;android-36"
 
       - name: Get dependencies
         run: flutter pub get
